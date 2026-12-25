@@ -25,14 +25,14 @@ jobs:
 
       - name: Validate project and scheme
         run: |
-          plutil -lint YouTube/YouTube.xcodeproj/project.pbxproj
-          xcodebuild -list -project YouTube/YouTube.xcodeproj
+          plutil -lint YouTube.xcodeproj/project.pbxproj
+          xcodebuild -list -project YouTube.xcodeproj
 
       - name: Build unsigned iPad app
         run: |
           set -o pipefail
           xcodebuild \
-            -project YouTube/YouTube.xcodeproj \
+            -project YouTube.xcodeproj \
             -scheme YouTube \
             -configuration Release \
             -sdk iphoneos \
