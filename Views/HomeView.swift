@@ -76,9 +76,18 @@ struct HomeView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 48)
                 } else if model.videos.isEmpty && model.errorMessage == nil {
-                    ContentUnavailableView("Chưa có video", systemImage: "play.rectangle", description: Text("Kéo xuống để tải lại hoặc thử tìm kiếm."))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 36)
+                    VStack(spacing: 10) {
+                        Image(systemName: "play.rectangle")
+                            .font(.system(size: 38, weight: .light))
+                            .foregroundColor(.secondary)
+                        Text("Chưa có video")
+                            .font(.headline)
+                        Text("Kéo xuống để tải lại hoặc thử tìm kiếm.")
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 36)
                 } else {
                     LazyVGrid(columns: columns, alignment: .center, spacing: 25) {
                         ForEach(model.videos) { video in
