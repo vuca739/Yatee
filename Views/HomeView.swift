@@ -41,52 +41,142 @@ final class HomeViewModel: ObservableObject {
 
 struct HomeView: View {
     @StateObject private var model = HomeViewModel()
-    @EnvironmentObject private var client: InvidiousClient
+    @State private var isSearchExpanded = false
+
+    private let columns = [
+        GridItem(.adaptive(minimum: 290), spacing: 18, alignment: .top)
+    ]
 
     var body: some View {
-        List {
-            if model.isLoading && model.videos.isEmpty {
-                HStack { Spacer(); ProgressView("Đang tải video…"); Spacer() }
-                    .padding(.vertical, 28)
-            }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                header
 
-            if let message = model.errorMessage {
-                VStack(alignment: .leading, spacing: 8) {
-                    Label("Không tải được nội dung", systemImage: "exclamationmark.triangle.fill")
-                        .foregroundColor(.orange)
-                    Text(message).font(.footnote).foregroundColor(.secondary)
-                    Button("Thử lại") { Task { await reload() } }
+                if isSearchExpanded {
+                    searchField
+                        .transition(.move(edge: .top).combined(with: .opacity))
                 }
-                .padding(.vertical, 10)
-            }
 
-            ForEach(model.videos) { video in
-                NavigationLink(destination: VideoPlayerScreen(video: video)) {
-                    VideoRow(video: video)
+                HStack {
+                    Text(model.isSearching ? "Kết quả tìm kiếm" : "Đề xuất")
+                        .font(.title2.weight(.bold))
+                    Spacer()
+                    if model.isLoading {
+                        ProgressView().controlSize(.small)
+                    }
                 }
-                .listRowInsets(EdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 14))
+                .padding(.top, 2)
+
+                if let message = model.errorMessage {
+                    errorCard(message)
+                }
+
+                if model.videos.isEmpty && model.isLoading {
+                    ProgressView("Đang tải video…")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 48)
+                } else if model.videos.isEmpty && model.errorMessage == nil {
+                    ContentUnavailableView("Chưa có video", systemImage: "play.rectangle", description: Text("Kéo xuống để tải lại hoặc thử tìm kiếm."))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 36)
+                } else {
+                    LazyVGrid(columns: columns, alignment: .center, spacing: 25) {
+                        ForEach(model.videos) { video in
+                            NavigationLink(destination: VideoPlayerScreen(video: video)) {
+                                VideoRow(video: video)
+                            }
+                            .buttonStyle(PlainButtonStyle())
+                        }
+                    }
+                }
             }
+            .padding(.horizontal, 18)
+            .padding(.top, 10)
+            .padding(.bottom, 20)
         }
-        .listStyle(PlainListStyle())
-        .navigationTitle(model.isSearching ? "Kết quả tìm kiếm" : "Khám phá")
-        .searchable(text: $model.query, prompt: "Tìm video trên YouTube")
-        .onSubmit(of: .search) { Task { await model.search() } }
-        .toolbar {
-            ToolbarItem(placement: .navigationBarLeading) {
-                NavigationLink(destination: SettingsView()) {
-                    Image(systemName: "gearshape")
-                }
-                .accessibilityLabel("Cài đặt nguồn")
-            }
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Button(action: { Task { await reload() } }) {
-                    Image(systemName: "arrow.clockwise")
-                }
-                .disabled(model.isLoading)
-            }
-        }
-        .task { await model.loadTrending() }
+        .background(Color(.systemBackground))
+        .navigationBarHidden(true)
         .refreshable { await reload() }
+        .task { if model.videos.isEmpty { await model.loadTrending() } }
+        .animation(.easeInOut(duration: 0.2), value: isSearchExpanded)
+    }
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "play.rectangle.fill")
+                .font(.system(size: 27, weight: .bold))
+                .foregroundColor(.red)
+            Text("YouTube")
+                .font(.system(size: 23, weight: .bold, design: .rounded))
+                .tracking(-1.1)
+                .foregroundColor(.primary)
+
+            Spacer()
+
+            Button {
+                withAnimation { isSearchExpanded.toggle() }
+                if !isSearchExpanded { model.query = "" }
+            } label: {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 19, weight: .medium))
+                    .foregroundColor(.primary)
+                    .frame(width: 42, height: 42)
+                    .contentShape(Circle())
+            }
+            .accessibilityLabel("Tìm kiếm")
+
+            NavigationLink(destination: SettingsView()) {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundColor(.primary)
+                    .frame(width: 36, height: 42)
+            }
+            .accessibilityLabel("Cài đặt nguồn")
+        }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass").foregroundColor(.secondary)
+            TextField("Tìm kiếm trên YouTube", text: $model.query)
+                .font(.body)
+                .submitLabel(.search)
+                .autocapitalization(.none)
+                .disableAutocorrection(true)
+                .onSubmit { Task { await model.search() } }
+            if !model.query.isEmpty {
+                Button {
+                    model.query = ""
+                    Task { await model.loadTrending() }
+                } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundColor(.secondary)
+                }
+            }
+            Button("Tìm") { Task { await model.search() } }
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(.red)
+                .disabled(model.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 48)
+        .background(Color(.secondarySystemBackground))
+        .clipShape(Capsule())
+    }
+
+    private func errorCard(_ message: String) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Label("Không tải được nội dung", systemImage: "exclamationmark.triangle.fill")
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(.orange)
+            Text(message).font(.footnote).foregroundColor(.secondary)
+            Button("Thử lại") { Task { await reload() } }
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(.red)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
     private func reload() async {
