@@ -1,0 +1,1 @@
+Trigger IPA build after correcting the Xcode project root path.
