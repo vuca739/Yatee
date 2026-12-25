@@ -1,0 +1,61 @@
+name: Build YouTube IPA
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'YouTube/**'
+      - '.github/workflows/build-ipa.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode_15.4.app/Contents/Developer
+          xcodebuild -version
+
+      - name: Validate project
+        run: |
+          plutil -lint YouTube/YouTube.xcodeproj/project.pbxproj
+          xcodebuild -list -project YouTube/YouTube.xcodeproj
+
+      - name: Build unsigned app
+        run: |
+          xcodebuild \
+            -project YouTube/YouTube.xcodeproj \
+            -scheme YouTube \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          APP_PATH="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/YouTube.app"
+          test -d "$APP_PATH"
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          ditto "$APP_PATH" "$RUNNER_TEMP/ipa/Payload/YouTube.app"
+          cd "$RUNNER_TEMP/ipa"
+          zip -qry "$GITHUB_WORKSPACE/YouTube-iPadOS15-16-unsigned.ipa" Payload
+          unzip -l "$GITHUB_WORKSPACE/YouTube-iPadOS15-16-unsigned.ipa" | head -30
+          shasum -a 256 "$GITHUB_WORKSPACE/YouTube-iPadOS15-16-unsigned.ipa"
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: YouTube-iPadOS15-16-unsigned-IPA
+          path: YouTube-iPadOS15-16-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
